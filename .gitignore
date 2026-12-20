@@ -1,0 +1,27 @@
+# Auto-generated raw data
+data/
+
+# Python bytecode & cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Spyder & IDE settings
+.spyproject/
+.spyderproject/
+.vscode/
+.idea/
+
+# R / RStudio temporary files
+.Rhistory
+.RData
+.Rproj.user/
+
+# OS junk files
+.DS_Store
+Thumbs.db
