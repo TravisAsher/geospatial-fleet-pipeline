@@ -1,0 +1,94 @@
+---
+title: "Project Specification: Geospatial Fleet Pipeline"
+author: "Travis Asher"
+date: "`r Sys.Date()`"
+output: 
+  html_document:
+    theme: cosmo
+---
+
+<!-- <style type="text/css"> -->
+<!-- .main-container { max-width: 100% !important; margin-left: 0 !important; } -->
+<!-- </style> -->
+
+
+### The Data
+```
+# Raw tracking records representing unstandardized, messy input streams
+mock_tracking_dataset = [
+    # --- File/Batch 1: truck_A_20260828 ---
+    {
+        "source_batch": "truck_A_20260828",
+        "records": [
+            {"v_id": "TRUCK-A", "lat": 39.7684, "lon": -86.1581, "timestamp": "2026-08-28T08:00:00Z"},  # Valid (Indianapolis base)
+            {"v_id": "truck_a", "lat": None, "lon": -86.1602, "timestamp": "2026-08-28T08:05:00Z"},     # Missing latitude
+            {"v_id": "TRUCK-A", "lat": 39.7712, "lon": -86.1555, "timestamp": "2026-08-28T08:10:00Z"},  # Valid
+            {"v_id": "TRUCK-A", "lat": 999.0, "lon": -86.1520, "timestamp": "2026-08-28T08:15:00Z"},    # Extreme outlier typo
+            {"v_id": "TRUCK-A", "lat": 39.7745, "lon": None, "timestamp": "2026-08-28T08:20:00Z"}       # Missing longitude
+        ]
+    },
+    
+    # --- File/Batch 2: truck_B_20260828 (Unstandardized Column Header Variations) ---
+    {
+        "source_batch": "truck_B_20260828",
+        "records": [
+            {"vehicle": "Truck_B", "latitude": 39.7901, "longitude": -86.1210, "timestamp": "2026-08-28T08:02:00Z"}, # Shuffled names, valid
+            {"vehicle": "TRUCK_B", "latitude": 45.0000, "longitude": -185.2500, "timestamp": "2026-08-28T08:07:00Z"},# Out-of-bounds longitude
+            {"vehicle": "Truck_B", "latitude": 39.7942, "longitude": -86.1185, "timestamp": "2026-08-28T08:12:00Z"}, # Valid
+            {"vehicle": "   ", "latitude": 39.7980, "longitude": -86.1150, "timestamp": "2026-08-28T08:17:00Z"}     # Missing ID anomaly
+        ]
+    }
+]
+```
+<br>
+The "Master Schema" documentation below is also provided:
+
+```
+# The Corporate Master Canonical Blueprint
+canonical_schema = {
+    "v_id": ("v_id", "vehicle", "unit_id", "tracker_name"),
+    "lat": ("lat", "latitude", "y_coord", "gps_lat"),
+    "lon": ("lon", "longitude", "x_coord", "gps_lon"),
+    "timestamp": ("timestamp", "time", "date_time", "logged_at")
+}
+```
+
+***
+
+### Geospatial Fleet Pipeline: Vector Data & Pipeline Automation (Python)
+
+#### Part 1: Pandas DataFrame to GeoPandas GeoDataFrame
+
+**Scenario:** A logistics client has a folder full of messy, unstandardized CSV files containing vehicle delivery coordinates (GPS tracking). They need a hands-free script that cleans this data and formats it for GIS software.
+
+*   **Objective:** Write a standalone Python script that automates data cleaning and vector conversion.
+*   **The Tasks:**
+
+    1. Read all CSV files from a specific folder using `pandas`.
+    2. We will perform a uniformization and cleaning of our data:
+        (a) Filter out bad data (e.g., missing coordinates, coordinates outside a realistic bounding box).
+        (b) Clean existing data to make it more "uniform" (e.g. make all letters lowercase, convert `timestamp` column to datetime, etc).
+    3. Convert the cleaned DataFrame into a spatial object using `geopandas`.
+    4. Reproject the data from GPS coordinates (WGS84) to a local projected coordinate system (like UTM) to calculate tracking distances in meters.
+    5. Perform a nested chronological sort (sorting by `v_id` and `timestamp`) to establish clear, sequential paths for each unique truck.
+    6. Compute sequential time and distance gaps between consecutive tracking points grouped by v_id, convert these values into miles per hour (MPH), and filter out any velocity calculation that exceeds a reasonably high threshold to eliminate telemetry glitches.
+    7. Export the final cleaned data as a single standardized GeoJSON or Geopackage file.
+
+#### Part 2: Polars LazyFrame to GeoPandas GeoDataFrame
+
+**Scenario:** Suppose we have the same scenario as for Part 1, but our datasets are extremely large, and we have concerns that it might take a very long time for our data to process. In such a case, we can improve the first data cleaning of our project by using lazy evaluation in Polars instead of Pandas' eager evaluation.
+
+*   **Objective:** For Tasks 1 and 2, utilize Polars LazyFrame objects to perform the initial clean of the data. For Tasks 3 onward, convert Polars LazyFrame object to a GeoPandas GeoDataFrame object to complete the rest of the project.
+*   **The Tasks:**
+
+    1. Read all CSV files from a specific folder using `polars`.
+    2. We will perform a uniformization and cleaning of our data utilizing a Polars chain to: filter out bad data (e.g., missing coordinates, coordinates outside a realistic bounding box) and clean existing data to make it more "uniform" (e.g. make all letters lowercase, convert `timestamp` column to datetime, etc).
+    3. Execute the lazy evaluation of the Polars LazyFrame chain and then convert the resultant cleaned DataFrame into a spatial object using `geopandas`.
+    4. Reproject the data from GPS coordinates (WGS84) to a local projected coordinate system (like UTM) to calculate tracking distances in meters.
+    5. Perform a nested chronological sort (sorting by `v_id` and `timestamp`) to establish clear, sequential paths for each unique truck.
+    6. Compute sequential time and distance gaps between consecutive tracking points grouped by v_id, convert these values into miles per hour (MPH), and filter any velocity calculation that exceeds a reasonably high threshold to eliminate telemetry glitches.
+    7. Export the final cleaned data as a single standardized GeoJSON or Geopackage file.
+
+***
+
+**Technical Capabilities:** Data wrangling, coordinate reference system (CRS) transformations, file I/O automation.
